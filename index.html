@@ -136,8 +136,9 @@ footer { color: var(--muted); font-size: 12px; max-width: 80ch; }
   </div>
 
   <div class="filters">
-    <label for="q">Search<input id="q" type="search" placeholder="Name or batch"></label>
+    <label for="q">Search<input id="q" type="search" placeholder="Name, batch or officer"></label>
     <label for="domain">Domain<select id="domain"><option value="">All domains</option></select></label>
+    <label for="officer">Officer<select id="officer"><option value="">All officers</option></select></label>
     <button type="button" class="linkbtn" id="clear">Clear filters</button>
     <span class="count" id="count"></span>
   </div>
@@ -148,6 +149,7 @@ footer { color: var(--muted); font-size: 12px; max-width: 80ch; }
         <th><button type="button" data-sort="name">Student</button></th>
         <th><button type="button" data-sort="stage">Stage</button></th>
         <th><button type="button" data-sort="domain">Domain</button></th>
+        <th><button type="button" data-sort="officer">Assigned officer</button></th>
         <th><button type="button" data-sort="days" data-dir="desc">Days since last share</button></th>
         <th>Last shared</th>
         <th class="num"><button type="button" data-sort="month" id="th-month">This month</button></th>
@@ -273,7 +275,7 @@ function shortDomain(d) { return String(d || "").replace(/^(web|mobile|game)\s+d
 (function () {
   var MONTH_NAMES = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
   var students = [], loading = true, listAt = "", readAt = 0, failed = "";
-  var view = { band: "", q: "", stage: "", domain: "", sort: "days", dir: "desc" };
+  var view = { band: "", q: "", stage: "", domain: "", officer: "", sort: "days", dir: "desc" };
   var $ = function (id) { return document.getElementById(id); };
   var today = function () { var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); };
   var fmtDate = function (d) { return d.getDate() + " " + MONTH_NAMES[d.getMonth()] + " " + d.getFullYear(); };
@@ -289,7 +291,7 @@ function shortDomain(d) { return String(d || "").replace(/^(web|mobile|game)\s+d
     var oldest = 0;
     students = (data.students || []).map(function (r) {
       var toi = num(r.toi_days), pool = num(r.pool_days);
-      var s = { name: r.name, batch: r.batch, domain: shortDomain(r.domain), stage: r.stage, sheetId: r.sheet_id, state: "load",
+      var s = { name: r.name, batch: r.batch, domain: shortDomain(r.domain), officer: String(r.officer || "").trim(), stage: r.stage, sheetId: r.sheet_id, state: "load",
         toi: toi == null ? null : toi + extra, pool: pool == null || r.stage !== "Active Pool" ? null : pool + extra };
       var t = data.trackers && data.trackers[r.sheet_id];
       if (!r.sheet_id) { s.state = "fix"; s.problem = "No tracker link in V2"; }
@@ -302,7 +304,7 @@ function shortDomain(d) { return String(d || "").replace(/^(web|mobile|game)\s+d
     readAt = oldest; loading = false; failed = "";
     if (!students.length) showNotice("No students yet.", "The evening update has not filled the student list. It runs every day at about 8:30 pm.");
     else showNotice();
-    fillDomains(); render();
+    fillDomains(); fillOfficers(); render();
   }
 
   var API = "https://script.google.com/macros/s/AKfycbyu4daWKmncMZoAOKy3fZbX2RUXPbLrSzylK0LiWzJQT0Z8cdcpX9D_-a-EvCQ-6dJ9/exec";
@@ -332,6 +334,14 @@ function shortDomain(d) { return String(d || "").replace(/^(web|mobile|game)\s+d
   }
   function daysOf(s) { return s.state === "ok" && s.sum.last ? Math.max(0, daysBetween(s.sum.last, today())) : null; }
 
+  function fillOfficers() {
+    var sel = $("officer"), cur = sel.value, seen = {}, names = [];
+    students.forEach(function (s) { if (s.officer && !seen[s.officer]) { seen[s.officer] = 1; names.push(s.officer); } });
+    names.sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; });
+    sel.textContent = ""; var o = el("option", "", "All officers"); o.value = ""; sel.appendChild(o);
+    names.forEach(function (n) { var x = el("option", "", n); x.value = n; sel.appendChild(x); });
+    sel.value = seen[cur] ? cur : ""; view.officer = sel.value;
+  }
   function fillDomains() {
     var sel = $("domain"), cur = sel.value, seen = {};
     students.forEach(function (s) { seen[s.domain] = 1; });
@@ -353,7 +363,8 @@ function shortDomain(d) { return String(d || "").replace(/^(web|mobile|game)\s+d
     var scope = students.filter(function (s) {
       if (view.stage && s.stage !== view.stage) return false;
       if (view.domain && s.domain !== view.domain) return false;
-      if (view.q && (s.name + " " + s.batch).toLowerCase().indexOf(view.q) < 0) return false;
+      if (view.officer && s.officer !== view.officer) return false;
+      if (view.q && (s.name + " " + s.batch + " " + s.officer).toLowerCase().indexOf(view.q) < 0) return false;
       return true;
     });
     scope.forEach(function (s) { counts[bandOf(s)]++; });
@@ -379,6 +390,7 @@ function shortDomain(d) { return String(d || "").replace(/^(web|mobile|game)\s+d
       td = el("td"); td.appendChild(el("span", "name", s.name)); td.appendChild(el("div", "meta", s.batch)); tr.appendChild(td);
       tr.appendChild(el("td", "", s.stage));
       tr.appendChild(el("td", "", s.domain));
+      tr.appendChild(el("td", "", s.officer || "—"));
       td = el("td");
       var label = b === "load" ? "Not read yet" : b === "fix" ? "Check tracker" : b === "never" ? "Never" : (function (d) { return d === 0 ? "Today" : d + (d === 1 ? " day" : " days"); })(daysOf(s));
       td.appendChild(el("span", "pill b-" + (b === "load" ? "fix" : b), label)); tr.appendChild(td);
@@ -414,11 +426,12 @@ function shortDomain(d) { return String(d || "").replace(/^(web|mobile|game)\s+d
   $("seg").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; view.stage = b.dataset.stage; render(); });
   $("q").addEventListener("input", function (e) { view.q = e.target.value.trim().toLowerCase(); render(); });
   $("domain").addEventListener("change", function (e) { view.domain = e.target.value; render(); });
-  $("clear").addEventListener("click", function () { view.band = ""; view.q = ""; view.stage = ""; view.domain = ""; $("q").value = ""; $("domain").value = ""; render(); });
+  $("officer").addEventListener("change", function (e) { view.officer = e.target.value; render(); });
+  $("clear").addEventListener("click", function () { view.band = ""; view.q = ""; view.stage = ""; view.domain = ""; view.officer = ""; $("q").value = ""; $("domain").value = ""; $("officer").value = ""; render(); });
   document.querySelector("thead").addEventListener("click", function (e) {
     var b = e.target.closest("button[data-sort]"); if (!b) return;
     if (view.sort === b.dataset.sort) view.dir = view.dir === "asc" ? "desc" : "asc";
-    else { view.sort = b.dataset.sort; view.dir = (view.sort === "name" || view.sort === "stage" || view.sort === "domain") ? "asc" : "desc"; }
+    else { view.sort = b.dataset.sort; view.dir = (view.sort === "name" || view.sort === "stage" || view.sort === "domain" || view.sort === "officer") ? "asc" : "desc"; }
     render();
   });
   $("refresh").addEventListener("click", function () {
