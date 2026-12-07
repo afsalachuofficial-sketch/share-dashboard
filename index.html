@@ -111,7 +111,7 @@ footer { color: var(--muted); font-size: 12px; max-width: 80ch; }
   <header>
     <div>
       <h1>Profile Share Recency</h1>
-      <p class="sub">Probation and Active Pool students, longest wait first. Student list from V2, updated every evening. Share dates and company counts come from each student's tracker.</p>
+      <p class="sub">Probation, Active Pool, Post Placement and Brototype Media candidates, longest wait first. Probation and Active Pool come from V2, updated every evening; the other two from the Post-Placement Candidates sheet, hourly. Share dates and company counts come from each student's tracker.</p>
     </div>
     <div class="headside">
       <span class="fresh" id="fresh">Loading…</span>
@@ -125,6 +125,8 @@ footer { color: var(--muted); font-size: 12px; max-width: 80ch; }
     <button type="button" data-stage="" aria-pressed="true"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="7" cy="8" r="3"/><circle cx="14" cy="9" r="2.4"/><path d="M1.5 17c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5M12.5 13c2.8-.6 5.2.7 6 3.5"/></svg>All <span class="c" id="c-all"></span></button>
     <button type="button" data-stage="Probation" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3 18 17H2Z"/><path d="M10 8.5v4M10 14.7v.2"/></svg>Probation <span class="c" id="c-prob"></span></button>
     <button type="button" data-stage="Active Pool" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="6.5" width="15" height="10.5" rx="1.5"/><path d="M7 6.5V4h6v2.5"/></svg>Active Pool <span class="c" id="c-pool"></span></button>
+    <button type="button" data-stage="Post Placement" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="m6.5 10.3 2.4 2.4 4.6-5"/></svg>Post Placement <span class="c" id="c-pp"></span></button>
+    <button type="button" data-stage="Brototype Media" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="1.5"/><path d="m8.5 8 4 2-4 2Z"/></svg>Brototype Media <span class="c" id="c-media"></span></button>
   </div>
 
   <div class="bands" id="bands">
@@ -155,7 +157,7 @@ footer { color: var(--muted); font-size: 12px; max-width: 80ch; }
         <th class="num"><button type="button" data-sort="month" id="th-month">This month</button></th>
         <th class="num"><button type="button" data-sort="total">All time</button></th>
         <th class="num"><button type="button" data-sort="toi">Days after TOI</button></th>
-        <th class="num"><button type="button" data-sort="pool">Days in Active Pool</button></th>
+        <th class="num"><button type="button" data-sort="pool">Days in stage</button></th>
         <th>Tracker</th>
       </tr></thead>
       <tbody id="rows"></tbody>
@@ -164,7 +166,7 @@ footer { color: var(--muted); font-size: 12px; max-width: 80ch; }
   </div>
 
   <footer>
-    This month and All time count different companies in the tracker; a company listed twice counts once. A row with a company but no readable date counts in All time only. Students on hold, placed or exited are left out. Days after TOI and Days in Active Pool come from V2 and are as of the last evening update; Days in Active Pool counts from the student's latest move into the Active Pool.
+    This month and All time count different companies in the tracker; a company listed twice counts once. A row with a company but no readable date counts in All time only. Students on hold, placed or exited are left out. Days after TOI and Days in stage come from V2 and are as of the last evening update; for Active Pool, Days in stage counts from the latest move into the Active Pool. Post Placement and Brototype Media come from the Post-Placement Candidates sheet and count from the date added there.
   </footer>
 </div>
 
@@ -292,9 +294,9 @@ function shortDomain(d) { return String(d || "").replace(/^(web|mobile|game)\s+d
     students = (data.students || []).map(function (r) {
       var toi = num(r.toi_days), pool = num(r.pool_days);
       var s = { name: r.name, batch: r.batch, domain: shortDomain(r.domain), officer: String(r.officer || "").trim(), stage: r.stage, sheetId: r.sheet_id, state: "load",
-        toi: toi == null ? null : toi + extra, pool: pool == null || r.stage !== "Active Pool" ? null : pool + extra };
+        toi: toi == null ? null : toi + extra, pool: r.added ? Math.max(0, daysBetween(new Date(r.added + "T00:00:00"), t0)) : (pool == null || r.stage !== "Active Pool" ? null : pool + extra) };
       var t = data.trackers && data.trackers[r.sheet_id];
-      if (!r.sheet_id) { s.state = "fix"; s.problem = "No tracker link in V2"; }
+      if (!r.sheet_id) { s.state = "fix"; s.problem = "No tracker link"; }
       else if (!t || (!t.at && !t.err)) { s.state = "load"; }
       else if (t.err) { s.state = "fix"; s.problem = t.err; }
       else { s.state = "ok"; s.sum = summariseTracker([["Applied Date", "Company Name"]].concat(t.rows || []), t0); }
@@ -372,6 +374,8 @@ function shortDomain(d) { return String(d || "").replace(/^(web|mobile|game)\s+d
     document.querySelectorAll("#seg button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.stage === view.stage)); });
     $("c-all").textContent = students.length || "";
     $("c-prob").textContent = students.length ? students.filter(function (s) { return s.stage === "Probation"; }).length : "";
+    $("c-pp").textContent = students.length ? students.filter(function (s) { return s.stage === "Post Placement"; }).length : "";
+    $("c-media").textContent = students.length ? students.filter(function (s) { return s.stage === "Brototype Media"; }).length : "";
     $("c-pool").textContent = students.length ? students.filter(function (s) { return s.stage === "Active Pool"; }).length : "";
     document.querySelectorAll(".band").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.band === view.band)); });
     $("th-month").textContent = MONTH_NAMES[new Date().getMonth()] + " companies";
