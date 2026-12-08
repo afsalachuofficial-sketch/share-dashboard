@@ -125,6 +125,7 @@ footer { color: var(--muted); font-size: 12px; max-width: 80ch; }
     <button type="button" data-stage="" aria-pressed="true"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="7" cy="8" r="3"/><circle cx="14" cy="9" r="2.4"/><path d="M1.5 17c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5M12.5 13c2.8-.6 5.2.7 6 3.5"/></svg>All <span class="c" id="c-all"></span></button>
     <button type="button" data-stage="Probation" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3 18 17H2Z"/><path d="M10 8.5v4M10 14.7v.2"/></svg>Probation <span class="c" id="c-prob"></span></button>
     <button type="button" data-stage="Active Pool" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="6.5" width="15" height="10.5" rx="1.5"/><path d="M7 6.5V4h6v2.5"/></svg>Active Pool <span class="c" id="c-pool"></span></button>
+    <button type="button" data-stage="Focus Pool" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><circle cx="10" cy="10" r="3.8"/><circle cx="10" cy="10" r="0.9"/></svg>Focus Pool <span class="c" id="c-focus"></span></button>
     <button type="button" data-stage="Post Placement" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="m6.5 10.3 2.4 2.4 4.6-5"/></svg>Post Placement <span class="c" id="c-pp"></span></button>
     <button type="button" data-stage="Brototype Media" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="1.5"/><path d="m8.5 8 4 2-4 2Z"/></svg>Brototype Media <span class="c" id="c-media"></span></button>
   </div>
@@ -276,7 +277,7 @@ function shortDomain(d) { return String(d || "").replace(/^(web|mobile|game)\s+d
 
 (function () {
   var MONTH_NAMES = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-  var students = [], loading = true, listAt = "", readAt = 0, failed = "";
+  var students = [], focusNames = [], loading = true, listAt = "", readAt = 0, failed = "";
   var view = { band: "", q: "", stage: "", domain: "", officer: "", sort: "days", dir: "desc" };
   var $ = function (id) { return document.getElementById(id); };
   var today = function () { var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); };
@@ -303,6 +304,15 @@ function shortDomain(d) { return String(d || "").replace(/^(web|mobile|game)\s+d
       if (t && t.at) { var ms = +new Date(t.at); if (ms && (!oldest || ms < oldest)) oldest = ms; }
       return s;
     });
+    var fk = function (x) { return String(x || "").toLowerCase().replace(/[^a-z]/g, ""); };
+    (focusNames || []).forEach(function (n) {
+      var words = String(n).toLowerCase().split(/[^a-z]+/).filter(Boolean), k = fk(n), hit = [];
+      students.forEach(function (s) {
+        if (s.stage !== "Probation" && s.stage !== "Active Pool") return;
+        if (fk(s.name) === k || (words.length === 1 && s.name.toLowerCase().split(/[^a-z]+/)[0] === words[0])) hit.push(s);
+      });
+      if (hit.length === 1) { hit[0].was = hit[0].stage; hit[0].stage = "Focus Pool"; }
+    });
     readAt = oldest; loading = false; failed = "";
     if (!students.length) showNotice("No students yet.", "The evening update has not filled the student list. It runs every day at about 8:30 pm.");
     else showNotice();
@@ -318,7 +328,9 @@ function shortDomain(d) { return String(d || "").replace(/^(web|mobile|game)\s+d
 
   function load() {
     loading = true; render();
-    callApi("data").then(function (text) {
+    var focus = fetch("focus.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : { names: [] }; }).catch(function () { return { names: [] }; });
+    Promise.all([callApi("data"), focus]).then(function (res) {
+      var text = res[0]; focusNames = res[1].names || [];
       if (text.trim().charAt(0) !== "{") throw new Error("The data source did not return data");
       apply(text);
     }).catch(function (e) {
@@ -374,6 +386,7 @@ function shortDomain(d) { return String(d || "").replace(/^(web|mobile|game)\s+d
     document.querySelectorAll("#seg button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.stage === view.stage)); });
     $("c-all").textContent = students.length || "";
     $("c-prob").textContent = students.length ? students.filter(function (s) { return s.stage === "Probation"; }).length : "";
+    $("c-focus").textContent = students.length ? students.filter(function (s) { return s.stage === "Focus Pool"; }).length : "";
     $("c-pp").textContent = students.length ? students.filter(function (s) { return s.stage === "Post Placement"; }).length : "";
     $("c-media").textContent = students.length ? students.filter(function (s) { return s.stage === "Brototype Media"; }).length : "";
     $("c-pool").textContent = students.length ? students.filter(function (s) { return s.stage === "Active Pool"; }).length : "";
@@ -392,7 +405,7 @@ function shortDomain(d) { return String(d || "").replace(/^(web|mobile|game)\s+d
     shown.forEach(function (s) {
       var tr = el("tr"), b = bandOf(s), td;
       td = el("td"); td.appendChild(el("span", "name", s.name)); td.appendChild(el("div", "meta", s.batch)); tr.appendChild(td);
-      tr.appendChild(el("td", "", s.stage));
+      td = el("td", "", s.stage); if (s.was) td.appendChild(el("div", "meta", "from " + s.was)); tr.appendChild(td);
       tr.appendChild(el("td", "", s.domain));
       tr.appendChild(el("td", "", s.officer || "—"));
       td = el("td");
