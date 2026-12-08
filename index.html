@@ -308,11 +308,12 @@ function shortDomain(d) { return String(d || "").replace(/^(web|mobile|game)\s+d
     (focusNames || []).forEach(function (n) {
       var words = String(n).toLowerCase().split(/[^a-z]+/).filter(Boolean), k = fk(n), hit = [];
       students.forEach(function (s) {
-        if (s.stage !== "Probation" && s.stage !== "Active Pool") return;
+        if (s.stage !== "Probation" && s.stage !== "Active Pool" && s.stage !== "TRA") return;
         if (fk(s.name) === k || (words.length === 1 && s.name.toLowerCase().split(/[^a-z]+/)[0] === words[0])) hit.push(s);
       });
       if (hit.length === 1) { hit[0].was = hit[0].stage; hit[0].stage = "Focus Pool"; }
     });
+    students = students.filter(function (s) { return s.stage !== "TRA"; }); /* TRA students show only when picked into the Focus Pool */
     readAt = oldest; loading = false; failed = "";
     if (!students.length) showNotice("No students yet.", "The evening update has not filled the student list. It runs every day at about 8:30 pm.");
     else showNotice();
